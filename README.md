@@ -367,6 +367,11 @@ This project is licensed under the MIT License - see the LICENSE file for detail
 
 ## Changelog
 
+### v0.11.1
+- GitHub Actions builds the AMD64 image and pushes it to Docker Hub when a `v*` tag is pushed (`kubertinus/k8s-fleet-manager:0.11.1`, `0.11`, `0` and `latest`); pull requests only run the tests
+- Harbor integration: Harbor settings (including an option to allow an untrusted certificate) on the settings page, and the Harbor Trivy severity on the image report
+- Pull newer image versions into Harbor from the images page; a pull includes the current major and the newer series, keeps running after the browser request ends, and tags artifacts that Harbor's proxy cache leaves untagged
+
 ### v0.11.0
 - New Platform → Backups page: Velero backups of all clusters in one overview
 - Tiles for protected clusters, clusters needing attention, the fleet-wide 7-day success rate and clusters without Velero
