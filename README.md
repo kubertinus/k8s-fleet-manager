@@ -367,6 +367,12 @@ This project is licensed under the MIT License - see the LICENSE file for detail
 
 ## Changelog
 
+### v0.11.3
+- Images page: the result of a pull to Harbor collapses to one line (remembered per pull) and has a "Details" view with every image, its full error and a step log of each Harbor request and answer; details open by themselves when something failed
+- The whole pull result can be copied as text
+- Versions the version report no longer offers are listed as skipped with the reason, instead of being left out silently
+- Published AMD64 image to Docker Hub (`kubertinus/k8s-fleet-manager:0.11.3`)
+
 ### v0.11.2
 - Security fixes: `npm audit` reports no vulnerabilities (was 28, 5 critical), with updates to `next` 15.5.29, `next-auth` 4.24.15, `axios`, `sharp`, `ws`, `zod`, `postcss`, `minimatch` and `vitest` 5
 - Runtime image moves to distroless `nodejs22-debian13`, which fixes the high and critical CVEs in `libssl3` and `libc6` of the Debian 12 base; Trivy reports no high or critical findings
