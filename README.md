@@ -367,6 +367,11 @@ This project is licensed under the MIT License - see the LICENSE file for detail
 
 ## Changelog
 
+### v0.11.2
+- Security fixes: `npm audit` reports no vulnerabilities (was 28, 5 critical), with updates to `next` 15.5.29, `next-auth` 4.24.15, `axios`, `sharp`, `ws`, `zod`, `postcss`, `minimatch` and `vitest` 5
+- Runtime image moves to distroless `nodejs22-debian13`, which fixes the high and critical CVEs in `libssl3` and `libc6` of the Debian 12 base; Trivy reports no high or critical findings
+- Published AMD64 image to Docker Hub (`kubertinus/k8s-fleet-manager:0.11.2`)
+
 ### v0.11.1
 - GitHub Actions builds the AMD64 image and pushes it to Docker Hub when a `v*` tag is pushed (`kubertinus/k8s-fleet-manager:0.11.1`, `0.11`, `0` and `latest`); pull requests only run the tests
 - Harbor integration: Harbor settings (including an option to allow an untrusted certificate) on the settings page, and the Harbor Trivy severity on the image report

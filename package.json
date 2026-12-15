@@ -1,6 +1,6 @@
 {
   "name": "k8s-fleet-manager",
-  "version": "0.11.1",
+  "version": "0.11.2",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -38,20 +38,21 @@
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
     "@types/jsonwebtoken": "^9.0.5",
-    "@types/node": "^20",
+    "@types/node": "^22",
     "@types/pg": "^8.10.9",
     "@types/react": "^18",
     "@types/react-dom": "^18",
     "baseline-browser-mapping": "^2.10.0",
     "eslint": "^9.39.3",
     "eslint-config-next": "^16.1.6",
-    "postcss": "^8",
+    "postcss": "^8.5.35",
     "tailwindcss": "^3.3.0",
     "typescript": "^5",
-    "vitest": "^3.2.7"
+    "vitest": "^5.1.2"
   },
   "overrides": {
-    "minimatch": "^10.2.2",
-    "sucrase": "^3.35.1"
+    "minimatch": "^11.0.13",
+    "sucrase": "^3.35.1",
+    "postcss": "$postcss"
   }
 }
