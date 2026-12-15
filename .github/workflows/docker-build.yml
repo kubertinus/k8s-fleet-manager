@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing git tag to build, e.g. v0.11.1 (empty = build main as edge)'
+        description: 'Existing git tag to build, e.g. v0.11.2 (empty = build main as edge)'
         required: false
         default: ''
   push:
