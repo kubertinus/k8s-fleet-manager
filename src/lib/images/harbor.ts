@@ -265,6 +265,37 @@ export function pickCachedDigest(artifacts: CachedArtifact[], tag: string, known
   return matched.find(artifact => !INDEX_MEDIA_TYPE.test(artifact.mediaType))?.digest ?? matched[0]?.digest ?? null
 }
 
+// One line per step of a pull, shown under "Details" on the images page.
+export type MirrorLog = (line: string) => void
+
+const LOGGED_BODY_CHARS = 2000
+
+// Harbor's answer for the log: its error messages when it sent JSON errors, else the raw body.
+export function harborResponseText(body: string) {
+  const trimmed = body.trim()
+  if (!trimmed) return ''
+  try {
+    const data = JSON.parse(trimmed)
+    if (Array.isArray(data?.errors)) {
+      const messages = data.errors
+        .map((error: any) => [error?.code, error?.message].filter(Boolean).join(': '))
+        .filter(Boolean)
+      if (messages.length) return messages.join('; ')
+    }
+  } catch {
+    // plain text
+  }
+  return trimmed.length > LOGGED_BODY_CHARS ? `${trimmed.slice(0, LOGGED_BODY_CHARS)}… (${trimmed.length} characters)` : trimmed
+}
+
+function logResponse(log: MirrorLog, method: string, url: string, response: { status: number; body: string }) {
+  const path = new URL(url)
+  const line = `${method} ${path.pathname}${path.search} -> HTTP ${response.status}`
+  const ok = response.status >= 200 && response.status < 300
+  const text = ok ? '' : harborResponseText(response.body)
+  log(text ? `${line}: ${text}` : line)
+}
+
 function copyFailure(status: number, body: string, action = 'Harbor copy failed') {
   try {
     const data = JSON.parse(body)
@@ -279,10 +310,11 @@ function copyFailure(status: number, body: string, action = 'Harbor copy failed'
 
 // Pull the new tag through the source project, then copy it into the target project.
 // `image` is a full reference whose tag is already the version to mirror.
-export async function mirrorImage(settings: HarborMirrorSettings, image: string): Promise<{ target: string }> {
+export async function mirrorImage(settings: HarborMirrorSettings, image: string, log: MirrorLog = () => {}): Promise<{ target: string }> {
   const path = normalizeMirrorPath(image)
   const parts = path ? splitMirrorPath(path) : null
   if (!path || !parts) throw new Error(`Not a tagged image: ${image}`)
+  log(`Harbor ${harborHost(settings.url)}: pull through project ${settings.sourceProject}, copy to project ${settings.targetProject}`)
 
   const endpoint: RegistryEndpoint = {
     baseUrl: `https://${harborHost(settings.url)}`,
@@ -291,7 +323,14 @@ export async function mirrorImage(settings: HarborMirrorSettings, image: string)
     insecureTls: settings.insecureTls,
   }
   const sourceName = `${settings.sourceProject}/${parts.repository}`
-  const pulled = await fetchManifest(endpoint, sourceName, parts.tag)
+  log(`Pull ${sourceName}:${parts.tag} (manifests and layers) through ${settings.sourceProject}`)
+  let pulled: PulledImage
+  try {
+    pulled = await fetchManifest(endpoint, sourceName, parts.tag)
+  } catch (error: any) {
+    throw new Error(`Pull through ${settings.sourceProject} failed: ${error?.message || error}`)
+  }
+  log(`Pulled ${sourceName}:${parts.tag}${pulled.digest ? ` (digest ${pulled.digest})` : ''}, ${pulled.manifests.length} manifest${pulled.manifests.length === 1 ? '' : 's'}`)
 
   const headers = {
     Accept: 'application/json',
@@ -301,31 +340,40 @@ export async function mirrorImage(settings: HarborMirrorSettings, image: string)
   const taggedFrom = `${settings.sourceProject}/${path}`
   // A 200 from the tag copy is not enough: directpull often has the layers and no tag,
   // and the copy call can answer without putting anything in the target project.
-  await copyArtifact(settings, headers, parts.repository, taggedFrom, 2)
-  if (await targetHasTag(settings, headers, settings.targetProject, parts.repository, parts.tag)) return { target }
+  log(`Copy ${taggedFrom} to ${settings.targetProject}`)
+  await copyArtifact(settings, headers, parts.repository, taggedFrom, 2, log)
+  if (await targetHasTag(settings, headers, settings.targetProject, parts.repository, parts.tag, log)) {
+    log(`Done: ${target}`)
+    return { target }
+  }
 
-  const digest = await cachedDigest(settings, headers, parts.repository, parts.tag, pulled)
+  log(`Tag ${parts.tag} is not in ${settings.targetProject} yet; looking up the cached artifact in ${settings.sourceProject}`)
+  const digest = await cachedDigest(settings, headers, parts.repository, parts.tag, pulled, log)
   if (!digest) throw new Error(`Image is in ${settings.sourceProject} without a tag, and Harbor has no artifact to copy`)
   const from = `${settings.sourceProject}/${parts.repository}@${digest}`
   console.log(`[image-mirror] ${taggedFrom} has no tag in ${settings.sourceProject}, copying ${from}`)
-  const copied = await copyArtifact(settings, headers, parts.repository, from, 1)
+  log(`Copy ${from} to ${settings.targetProject}`)
+  const copied = await copyArtifact(settings, headers, parts.repository, from, 1, log)
   if (copied) throw new Error(copied)
-  await createTag(settings, headers, settings.targetProject, parts.repository, digest, parts.tag)
-  if (!(await targetHasTag(settings, headers, settings.targetProject, parts.repository, parts.tag))) {
+  log(`Tag ${digest} as ${parts.tag} in ${settings.targetProject}`)
+  await createTag(settings, headers, settings.targetProject, parts.repository, digest, parts.tag, log)
+  if (!(await targetHasTag(settings, headers, settings.targetProject, parts.repository, parts.tag, log))) {
     throw new Error(`Harbor copy finished without tag ${parts.tag} in ${settings.targetProject}`)
   }
+  log(`Done: ${target}`)
   return { target }
 }
 
-async function targetHasTag(settings: HarborMirrorSettings, headers: Record<string, string>, project: string, repository: string, tag: string) {
+async function targetHasTag(settings: HarborMirrorSettings, headers: Record<string, string>, project: string, repository: string, tag: string, log: MirrorLog) {
   const repo = encodeURIComponent(encodeURIComponent(repository))
   const url = `https://${harborHost(settings.url)}/api/v2.0/projects/${encodeURIComponent(project)}/repositories/${repo}/artifacts/${encodeURIComponent(tag)}`
   const response = await harborRequest(url, { headers, insecureTls: settings.insecureTls, timeoutMs: 30_000 })
+  logResponse(log, 'GET', url, response)
   return response.status >= 200 && response.status < 300
 }
 
 // null when the copy landed (or was already there). Otherwise the Harbor error.
-async function copyArtifact(settings: HarborMirrorSettings, headers: Record<string, string>, repository: string, from: string, attempts = 6): Promise<string | null> {
+async function copyArtifact(settings: HarborMirrorSettings, headers: Record<string, string>, repository: string, from: string, attempts: number, log: MirrorLog): Promise<string | null> {
   const copyUrl = harborCopyUrl(settings, settings.targetProject, repository, from)
   let failure = 'Harbor copy failed'
   for (let attempt = 0; attempt < attempts; attempt++) {
@@ -335,30 +383,36 @@ async function copyArtifact(settings: HarborMirrorSettings, headers: Record<stri
       insecureTls: settings.insecureTls,
       timeoutMs: 60_000,
     })
+    logResponse(log, 'POST', copyUrl, response)
     // 409: the artifact is already in the target project
     if (response.status === 200 || response.status === 201 || response.status === 409) return null
     failure = copyFailure(response.status, response.body)
     const missing = response.status === 404 || /not found/i.test(response.body)
     if (!missing || attempt === attempts - 1) return failure
     console.log(`[image-mirror] ${from} not registered yet, retrying`)
+    log(`${from} is not registered in Harbor yet; retrying in 3 seconds (attempt ${attempt + 2} of ${attempts})`)
     await new Promise(resolve => setTimeout(resolve, 3000))
   }
   return failure
 }
 
-async function cachedDigest(settings: HarborMirrorSettings, headers: Record<string, string>, repository: string, tag: string, pulled: PulledImage): Promise<string | null> {
+async function cachedDigest(settings: HarborMirrorSettings, headers: Record<string, string>, repository: string, tag: string, pulled: PulledImage, log: MirrorLog): Promise<string | null> {
   const repo = encodeURIComponent(encodeURIComponent(repository))
   const url = `https://${harborHost(settings.url)}/api/v2.0/projects/${encodeURIComponent(settings.sourceProject)}/repositories/${repo}/artifacts?with_tag=true&page_size=100&sort=-push_time`
   const response = await harborRequest(url, { headers, insecureTls: settings.insecureTls, timeoutMs: 30_000 })
+  logResponse(log, 'GET', url, response)
   if (response.status < 200 || response.status >= 300) {
     throw new Error(copyFailure(response.status, response.body, 'Harbor artifact list failed'))
   }
   const known = [...pulled.manifests]
   if (pulled.digest && !known.includes(pulled.digest)) known.push(pulled.digest)
-  return pickCachedDigest(cachedArtifacts(response.body), tag, known)
+  const artifacts = cachedArtifacts(response.body)
+  const digest = pickCachedDigest(artifacts, tag, known)
+  log(`${artifacts.length} artifact${artifacts.length === 1 ? '' : 's'} in ${settings.sourceProject}/${repository}; ${digest ? `using ${digest}` : 'none matches the pulled image'}`)
+  return digest
 }
 
-async function createTag(settings: HarborMirrorSettings, headers: Record<string, string>, project: string, repository: string, digest: string, tag: string) {
+async function createTag(settings: HarborMirrorSettings, headers: Record<string, string>, project: string, repository: string, digest: string, tag: string, log: MirrorLog) {
   const repo = encodeURIComponent(encodeURIComponent(repository))
   const url = `https://${harborHost(settings.url)}/api/v2.0/projects/${encodeURIComponent(project)}/repositories/${repo}/artifacts/${encodeURIComponent(digest)}/tags`
   const response = await harborRequest(url, {
@@ -368,6 +422,7 @@ async function createTag(settings: HarborMirrorSettings, headers: Record<string,
     insecureTls: settings.insecureTls,
     timeoutMs: 30_000,
   })
+  logResponse(log, 'POST', url, response)
   // 409: this tag already points at the artifact
   if (response.status === 200 || response.status === 201 || response.status === 409) return
   throw new Error(copyFailure(response.status, response.body, 'Harbor tag failed'))

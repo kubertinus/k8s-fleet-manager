@@ -7,6 +7,7 @@ import AppShell from '@/components/layout/AppShell'
 import ImageTable, { type ImageRow } from '@/components/images/ImageTable'
 import WorkloadTable, { type WorkloadRow } from '@/components/images/WorkloadTable'
 import SchedulePanel from '@/components/images/SchedulePanel'
+import MirrorRunPanel from '@/components/images/MirrorRunPanel'
 import {
   formatDateTime,
   matchesStatus,
@@ -348,22 +349,10 @@ export default function ImagesPage() {
       {error && <div className="mb-4 rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">{error}</div>}
       {notice && <div className="mb-4 rounded-lg border border-slate-700 bg-slate-900 px-4 py-3 text-sm text-slate-300">{notice}</div>}
 
-      {data?.mirrorRunning && (
-        <div className="mb-4 flex items-center gap-3 rounded-lg border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-sm text-sky-200">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          Pulling images to Harbor since {formatDateTime(data.mirrorRunning.started_at)}. This keeps running if you leave the page.
-        </div>
-      )}
-      {!data?.mirrorRunning && data?.mirrorLast?.error && (
-        <div className={cn(
-          'mb-4 rounded-lg border px-4 py-3 text-sm',
-          data.mirrorLast.status === 'failed' || data.mirrorLast.failed > 0
-            ? 'border-rose-500/30 bg-rose-500/10 text-rose-200'
-            : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
-        )}>
-          {data.mirrorLast.error}
-          {data.mirrorLast.finished_at && <span className="mt-1 block text-xs opacity-70">{formatDateTime(data.mirrorLast.finished_at)}</span>}
-        </div>
+      {data?.mirrorRunning ? (
+        <MirrorRunPanel run={data.mirrorRunning} />
+      ) : (
+        data?.mirrorLast?.error && <MirrorRunPanel run={data.mirrorLast} />
       )}
 
       {data?.running && (

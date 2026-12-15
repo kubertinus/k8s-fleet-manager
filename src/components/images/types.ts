@@ -67,6 +67,18 @@ export interface Schedule {
   nextRunAt: string | null
 }
 
+export interface MirrorResult {
+  image: string
+  tag: string
+  source: string
+  target?: string
+  status: 'ok' | 'failed' | 'skipped'
+  error?: string
+  steps: string[]
+  startedAt: string
+  finishedAt: string
+}
+
 export interface MirrorRun {
   id: number
   status: 'running' | 'completed' | 'failed'
@@ -75,6 +87,8 @@ export interface MirrorRun {
   mirrored: number
   failed: number
   error: string | null
+  // Missing on pulls from before the step log existed.
+  details?: MirrorResult[] | null
 }
 
 export interface ImageReportData {

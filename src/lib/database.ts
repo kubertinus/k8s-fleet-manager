@@ -676,6 +676,11 @@ async function runAllMigrations() {
     `)
   })
 
+  // Migration 23: Per-image result and step log of a pull to Harbor, shown under "Details"
+  await runMigration('add_image_mirror_run_details', async () => {
+    await pool.query(`ALTER TABLE image_mirror_runs ADD COLUMN IF NOT EXISTS details JSONB`)
+  })
+
   // Future migrations can be added here
   // await runMigration('migration_name', async () => { ... })
 }
