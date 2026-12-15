@@ -32,7 +32,7 @@ RUN KUBECTL_VERSION="$(curl -L -s https://dl.k8s.io/release/stable.txt)" \
 	&& chmod +x /kubectl
 
 # Production image, copy all the files and run next
-FROM gcr.io/distroless/nodejs22-debian12:nonroot AS runner
+FROM gcr.io/distroless/nodejs22-debian13:nonroot AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
